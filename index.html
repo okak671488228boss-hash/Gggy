@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Расписание 7Б</title>
+<style>
+  :root {
+    --bg: #10131a;
+    --panel: #181d27;
+    --text: #eef1f6;
+    --muted: #7b8597;
+    --accent: #8cc8ff;
+    --accent-bg: rgba(140, 200, 255, .16);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .w {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 4vw;
+    padding: 5vh 4vw;
+  }
+  /* левая колонка */
+  .left { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .meta { font-size: min(6.4vh, 3.4vw); color: var(--muted); white-space: nowrap; }
+  .status {
+    margin-top: 2.5vh;
+    font-size: min(13vh, 7.2vw);
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -.02em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .left.idle .status { color: var(--muted); }
+  .left.live .status .lbl { color: var(--muted); font-weight: 500; }
+  .sub {
+    margin-top: 2vh;
+    font-size: min(9vh, 4.8vw);
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar { margin-top: 2vh; height: .9vh; min-height: 3px; border-radius: 9px; background: var(--panel); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 9px; }
+  .next {
+    margin-top: auto;
+    padding: 2.2vh 2.6vw;
+    border-radius: 2.4vh;
+    background: var(--panel);
+    font-size: min(7vh, 3.8vw);
+    line-height: 1.2;
+    font-weight: 600;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .next span { color: var(--muted); font-weight: 500; }
+  /* правая колонка */
+  .right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .ttl { font-size: min(6.4vh, 3.4vw); color: var(--muted); margin-bottom: 1.4vh; white-space: nowrap; }
+  .list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .7vh; }
+  .row {
+    flex: 1;
+    min-height: 0;
+    max-height: 11vh;
+    display: flex;
+    align-items: center;
+    gap: 2vw;
+    padding: 0 2vw;
+    border-radius: 1.6vh;
+    font-size: min(6.2vh, 3.3vw);
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .row .t { width: 9.5vw; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+  .row .n { overflow: hidden; text-overflow: ellipsis; }
+  .row.past { opacity: .38; }
+  .row.cur { background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+  .row.cur .t { color: var(--accent); }
+  .row.nxt .n { font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="w" id="w">
+  <section class="left" id="left"></section>
+  <section class="right" id="right"></section>
+</div>
+
+<script>
+(function () {
+  // Звонки: [начало, конец] в минутах от полуночи, индекс = номер урока − 1
+  var m = function (h, mm) { return h * 60 + mm; };
+  var BELLS = [
+    [m(8, 0),   m(8, 40)],
+    [m(8, 55),  m(9, 35)],
+    [m(9, 55),  m(10, 35)],
+    [m(10, 55), m(11, 35)],
+    [m(11, 45), m(12, 25)],
+    [m(12, 35), m(13, 15)],
+    [m(13, 25), m(14, 5)],
+    [m(14, 15), m(14, 55)]
+  ];
+
+  // Расписание 7Б: 1 = Пн … 5 = Пт; null = урока нет
+  var SCHEDULE = {
+    1: [null, 'Алгебра', 'Ин. язык', 'История', 'РВ', 'Рус. язык', 'Вероятность', 'Музыка'],
+    2: ['Физика', 'Литература', 'Геометрия', 'Ин. язык', 'Программир.', 'Биология', 'Физкультура', null],
+    3: ['Алгебра', 'Рус. язык', 'Технология', 'Технология', 'География', 'История', null, null],
+    4: ['Геометрия', 'МХК', 'История', 'Рус. язык', 'Литература', 'Ин. язык', 'МГ', null],
+    5: ['Рус. язык', 'Алгебра', 'Информатика', 'Физика', 'ИЗО', 'География', 'Физкультура', null]
+  };
+
+  var DAYS = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+
+  var left = document.getElementById('left');
+  var right = document.getElementById('right');
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmt(min) { return pad(Math.floor(min / 60)) + ':' + pad(min % 60); }
+
+  function lessonsOf(day) {
+    var plan = SCHEDULE[day];
+    var out = [];
+    if (!plan) return out;
+    for (var i = 0; i < plan.length; i++) {
+      if (plan[i]) out.push({ n: i + 1, name: plan[i], s: BELLS[i][0], e: BELLS[i][1] });
+    }
+    return out;
+  }
+
+  function nextSchoolDay(day) {
+    for (var i = 1; i <= 7; i++) {
+      var d = (day + i) % 7;
+      if (d >= 1 && d <= 5) return { day: d, label: i === 1 ? 'Завтра' : DAYS[d] };
+    }
+  }
+
+  function render() {
+    var now = new Date();
+    var day = now.getDay();
+    var t = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    var clock = pad(now.getHours()) + ':' + pad(now.getMinutes());
+
+    var L = lessonsOf(day);
+    var todayActive = L.length > 0 && t < L[L.length - 1].e * 60;
+
+    var cls = 'left idle';
+    var statusHTML = '';
+    var subHTML = '';
+    var barHTML = '';
+    var nextHTML = '';
+    var listLessons = L;
+    var listTitle = 'Сегодня';
+    var curN = -1, nxtN = -1;
+
+    if (todayActive) {
+      var cur = null, nxt = null, prev = null, i;
+      for (i = 0; i < L.length; i++) {
+        if (t >= L[i].s * 60 && t < L[i].e * 60) { cur = L[i]; break; }
+      }
+      if (cur) {
+        cls = 'left live';
+        statusHTML = '<span class="lbl">Сейчас:</span> ' + cur.name;
+        subHTML = fmt(cur.s) + ' – ' + fmt(cur.e);
+        var pct = Math.max(0, Math.min(100, (t - cur.s * 60) / ((cur.e - cur.s) * 60) * 100));
+        barHTML = '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>';
+        curN = cur.n;
+        for (i = 0; i < L.length; i++) { if (L[i].s >= cur.e) { nxt = L[i]; break; } }
+      } else {
+        for (i = 0; i < L.length; i++) {
+          if (L[i].s * 60 > t) { nxt = L[i]; break; }
+          prev = L[i];
+        }
+        if (!prev) statusHTML = 'Уроки ещё не начались';
+        else if (nxt.s - prev.e > 20) statusHTML = 'Окно';
+        else statusHTML = 'Перемена';
+        if (prev) subHTML = 'до звонка ' + Math.ceil((nxt.s * 60 - t) / 60) + ' мин';
+      }
+      if (nxt) {
+        nxtN = nxt.n;
+        nextHTML = '<span>Следующий:</span> ' + nxt.name + ' <span>в</span> ' + fmt(nxt.s);
+      } else {
+        nextHTML = '<span>Следующий:</span> уроки закончились';
+      }
+    } else {
+      var nd = nextSchoolDay(day);
+      listLessons = lessonsOf(nd.day);
+      listTitle = nd.label;
+      statusHTML = (day === 0 || day === 6) ? 'Выходной' : 'Уроки закончились';
+      var first = listLessons[0];
+      nextHTML = '<span>Следующий:</span> ' + nd.label.toLowerCase() + ', ' + first.name + ' <span>в</span> ' + fmt(first.s);
+    }
+
+    left.className = cls;
+    left.innerHTML =
+      '<div class="meta">' + DAYS[day] + ', ' + clock + '</div>' +
+      '<div class="status">' + statusHTML + '</div>' +
+      (subHTML ? '<div class="sub">' + subHTML + '</div>' : '') +
+      barHTML +
+      '<div class="next">' + nextHTML + '</div>';
+
+    var rows = '';
+    for (var k = 0; k < listLessons.length; k++) {
+      var x = listLessons[k];
+      var c = 'row';
+      if (todayActive) {
+        if (x.n === curN) c += ' cur';
+        else if (x.e * 60 <= t) c += ' past';
+        else if (x.n === nxtN) c += ' nxt';
+      }
+      rows += '<div class="' + c + '"><span class="t">' + fmt(x.s) + '</span><span class="n">' + x.name + '</span></div>';
+    }
+    right.innerHTML = '<div class="ttl">' + listTitle + '</div><div class="list">' + rows + '</div>';
+  }
+
+  render();
+  setInterval(render, 15000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
+  document.addEventListener('click', function () { location.reload(); });
+})();
+</script>
+</body>
+</html>
